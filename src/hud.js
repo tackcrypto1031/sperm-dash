@@ -43,11 +43,10 @@ export class HUD {
   crash(type) { const o = OBSTACLES[type], t = $('#toast'); t.innerHTML = `${icon(type)}<b>撞到${o.name}</b>`; t.className = 'show'; this.toastT = 2; }
   big(text, cls = '', dur = .9) { const b = $('#big'); b.textContent = text; b.className = ''; void b.offsetWidth; b.className = 'show ' + cls; this.bigT = dur; }
   results(race, track, ending) {
-    const p = race.player, win = race.winner === p, wc = ending === 'toilet', f = t => `${Math.floor(t / 60)}:${(t % 60).toFixed(2).padStart(5, '0')}`, gap = p.done - race.winner.done;
-    $('#result').dataset.win = win && !wc; $('#rTitle').textContent = win && !wc ? '受精成功' : `第 ${p.rank} 名`;
-    $('#rSub').textContent = wc ? (win ? '跑贏了也沒用，這是男的，沒有卵巢。' : '反正這是男的，沒有卵巢。全員沖走。') : win ? `你活下來了。其他 ${RULES.racers - 1} 隻當場消滅。` : p.rank === 2 ? '只差一個名次，一樣是消滅。' : '第一名以外，全部當場消滅。';
+    const p = race.player, win = race.winner === p, wc = ending === 'toilet', gap = p.done - race.winner.done;
+    $('#rTitle').textContent = `這次跑的是${track.name}`;
+    $('#rSub').textContent = (win ? '' : `落後第一名 ${gap.toFixed(1)} 秒。`) + (wc ? (win ? '跑贏了也沒用，這是男的，沒有卵巢。' : '反正這是男的，沒有卵巢。全員沖走。') : win ? `你活下來了。其他 ${RULES.racers - 1} 隻當場消滅。` : p.rank === 2 ? '只差一個名次，一樣是消滅。' : '第一名以外，全部當場消滅。');
     $('#standings').innerHTML = race.order.map((q, i) => `<li class="${q.id ? '' : 'me'}${i || wc ? ' dead' : ' won'}" style="--i:${i}"><b>${i + 1}</b><i style="background:${q.id ? MILK : this.color}"></i><span>${this.name(q.id)}</span><em>${wc ? '沖走' : i ? '消滅' : '受精'}</em></li>`).join('');
-    $('#rStats').innerHTML = [['這次跑的是', track.name], ['撞到', p.hits + ' 次'], ['加速', p.boosts + ' 次'], win ? ['時間', f(p.done)] : ['落後第一名', gap.toFixed(1) + ' 秒']].map(([a, b]) => `<div><span>${a}</span><b>${b}</b></div>`).join('');
     const hit = [...new Set(p.hitTypes)].slice(0, 2), pool = END_FACTS[wc ? 'toilet' : win ? 'egg' : Math.random() < .5 ? 'late' : 'egg'], fact = pool[Math.floor(Math.random() * pool.length)];
     $('#rFacts').innerHTML = hit.map(k => `<article>${icon(k)}<div><h3>${OBSTACLES[k].name}</h3><p>${OBSTACLES[k].fact}</p></div></article>`).join('') + `<article>${icon(wc ? 'toilet' : 'egg')}<div><h3>${wc ? '為什麼是馬桶' : '關於終點'}</h3><p>${fact}</p></div></article>` + (track.real || wc ? '' : `<p class="note">${track.name}路線純屬惡搞，現實中通不到卵巢。</p>`);
   }

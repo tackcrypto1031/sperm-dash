@@ -11,6 +11,7 @@ import { Effects } from './effects.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
 import { HUD, $ } from './hud.js';
+import { CARD, showCard, setupShare } from './card.js';
 import './style.css';
 
 const COLORS = [['#1f7bff', '海水藍'], ['#00c2d1', '薄荷青'], ['#22c55e', '草地綠'], ['#ffd400', '檸檬黃'], ['#ff8a00', '橘子橙'], ['#ff1f3d', '番茄紅'], ['#9b4dff', '葡萄紫'], ['#23233b', '暗夜黑']];
@@ -60,7 +61,7 @@ function setupMenu() {
   $('#swatches').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { audio.unlock(); audio.click(); setColor(b.dataset.c); } }); $('#swatches input').addEventListener('input', e => setColor(e.target.value));
   const on = (id, f) => $(id).addEventListener('click', () => { audio.unlock(); audio.click(); f(); }), home = () => { newWorld('uterus', 3); go('menu'); };
   on('#start', startRace); on('#again', startRace); on('#change', home); on('#resume', togglePause); on('#restart', startRace); on('#quit', home); on('#pause', togglePause); on('#skip', finish);
-  $('.mute').addEventListener('click', () => { audio.unlock(); toggleMute(); }); paintMute(); setColor(color);
+  $('.mute').addEventListener('click', () => { audio.unlock(); toggleMute(); }); paintMute(); setColor(color); setupShare();
 }
 function toggleMute() { audio.setMuted(!audio.muted); paintMute(); }
 function paintMute() { $('.mute').innerHTML = `<svg viewBox="0 0 24 24"><path d="M4 9h4l5-5v16l-5-5H4z"/>${audio.muted ? '<path class="ln" d="m16 9 5 6m0-6-5 6"/>' : '<path class="ln" d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>'}</svg>`; }
@@ -101,7 +102,16 @@ function runCave(dt) {
   if (T >= WHITE) { back.intensity = 0; go('stage'); swimmers.pos.fill(0); stage.start({ kind: pickd.ending, win: race.winner === p, color, winnerColor: MILK }); }
 }
 const cues = { pop: me => { audio.pop(0, me ? .6 : .2); if (me) navigator.vibrate?.(200); }, win: () => { audio.win(); hud.big('受精成功', 'gold', 1.6); }, bump: () => audio.bump(), lose: () => { hud.big('消滅', 'red', 1.5); audio.lose(); }, text: s => hud.big(s, 'two', 2.6), splash: b => audio.splash(b), flush: () => { audio.flush(); navigator.vibrate?.([80, 60, 200]); } };
-function finish() { if (state !== 'cave' && state !== 'stage') return; if (state === 'cave') stage.start({ kind: pickd.ending, win: race.winner === race.player, color, winnerColor: MILK }); back.intensity = 0; white(0); seen++; hud.results(race, TRACKS[pickd.id], pickd.ending); $('#big').className = ''; go('result'); }
+function finish() { if (state !== 'cave' && state !== 'stage') return; const p = race.player; showCard(portrait(), { rank: p.rank, time: p.done, hits: p.hits, boosts: p.boosts, ending: pickd.ending }); back.intensity = 0; white(0); seen++; hud.results(race, TRACKS[pickd.id], pickd.ending); $('#big').className = ''; go('result'); }
+
+/** 重播結局到最好看的一刻，拍一張直式照片當結算卡底圖，再把結局演完 */
+const SNAP = { win: [2.35, .80, .09], late: [2.75, .82, .10], toilet: [2.9, .74, .11] };
+function portrait(o) {
+  const { w, h } = CARD, win = race.winner === race.player, c = document.createElement('canvas'), [at, zoom, dy] = o ?? SNAP[pickd.ending === 'toilet' ? 'toilet' : win ? 'win' : 'late']; c.width = w; c.height = h;
+  stage.start({ kind: pickd.ending, win, color, winnerColor: MILK }); renderer.setPixelRatio(1); renderer.setSize(w, h, false); camera.aspect = w / h; camera.setViewOffset(w, h, w * (1 - zoom) / 2, h * ((1 - zoom) / 2 + dy), w * zoom, h * zoom);
+  while (stage.T < at) stage.update(1 / 30, camera, MUTE); stage.fx.mat.uniforms.h.value = h / zoom; renderer.render(stage.scene, camera); c.getContext('2d').drawImage(renderer.domElement, 0, 0);
+  while (!stage.update(1 / 30, camera, MUTE)); camera.clearViewOffset(); resize(); renderer.render(stage.scene, camera); return c;
+}
 
 // ---------- 障礙物 ----------
 function clearObstacles() { for (const [, m] of live) { m.removeFromParent(); (pool[m.userData.type] ??= []).push(m); } live.clear(); }
@@ -193,4 +203,4 @@ const CC = new THREE.Color(), MUTE = { pop() { }, win() { }, bump() { }, lose() 
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 load().catch(e => { console.error(e); $('#loading p').textContent = '載入失敗，請重新整理'; });
-window.__game = { get state() { return state; }, get race() { return race; }, get ratio() { return ratio; }, get pick() { return pickd; }, renderer, scene, camera, go, startRace, tick, render, RULES, get world() { return world; } };
+window.__game = { get state() { return state; }, get race() { return race; }, get ratio() { return ratio; }, get pick() { return pickd; }, portrait, renderer, scene, camera, go, startRace, tick, render, RULES, get world() { return world; } };

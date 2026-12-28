@@ -21,7 +21,7 @@ export class Input {
     hud.addEventListener('pointermove', e => { const s = e.clientX < innerWidth / 2 ? -1 : 1; if (this.touches.has(e.pointerId) && this.touches.get(e.pointerId) !== s) side(e); });
     for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) hud.addEventListener(n, e => { this.touches.delete(e.pointerId); this.paint(); });
     boost.addEventListener('pointerdown', e => { e.preventDefault(); if (this.enabled) onBoost(); });
-    document.addEventListener('contextmenu', e => e.preventDefault());
+    document.addEventListener('contextmenu', e => { if (!e.target.closest?.('#card')) e.preventDefault(); }); // 卡片要能長按存圖
     document.addEventListener('gesturestart', e => e.preventDefault());
     this.pads = pads;
     if (matchMedia('(pointer:coarse)').matches) document.body.dataset.input = 'touch';
