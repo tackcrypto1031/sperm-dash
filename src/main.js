@@ -50,8 +50,8 @@ async function load() {
   gltf.scene.traverse(o => { if (!o.isMesh) return; let m = o.material; o.receiveShadow = true; o.castShadow = m.name !== 'Clear';
     if (m.name === 'Clear') { m.depthWrite = false; m.transparent = true; m.roughness = .05; m.onBeforeCompile = film; }
     else if (!coarse && /^Baked_(ob_|sperm)/.test(m.name)) { if (!wet.has(m)) { const p = new THREE.MeshPhysicalMaterial(); THREE.MeshStandardMaterial.prototype.copy.call(p, m); p.defines = { STANDARD: '', PHYSICAL: '' }; p.clearcoat = .55; p.clearcoatRoughness = .18; wet.set(m, p); } o.material = wet.get(m); } }); // 桌機多一層濕潤反光
-  assets = { parts, tissueC: tc, tissueN: tn };
-  swimmers = new Swimmers(parts, RULES.racers); scene.add(swimmers.group); fx = new Effects(coarse ? 450 : 700); scene.add(fx.group); if (!calm) camera.add(fx.streaks); stage = new Stage(assets, scene.environment, RULES.racers, coarse);
+  assets = { parts, tissueC: tc, tissueN: tn, rush: coarse }; // rush：手機畫面小，另外加速度感
+  swimmers = new Swimmers(parts, RULES.racers); scene.add(swimmers.group); fx = new Effects(coarse ? 450 : 700, coarse); scene.add(fx.group); if (!calm) camera.add(fx.streaks); stage = new Stage(assets, scene.environment, RULES.racers, coarse);
   newWorld('uterus', 3); setupMenu(); resize(); renderer.compile(stage.eggScene, camera); renderer.compile(stage.wcScene, camera); go('menu'); renderer.setAnimationLoop(frame);
 }
 function newWorld(id, seed) { world?.dispose(); clearObstacles(); world = new World(TRACKS[id], assets, seed); scene.add(world.group); }
@@ -135,13 +135,16 @@ function shadow(s, x, w, l) { if (w < .05 || shN >= 48 || s > LEN) return; world
 function flushShadows() { shadows.count = shN; shadows.instanceMatrix.needsUpdate = true; shN = 0; }
 
 // ---------- 鏡頭 ----------
-const cam = { x: 0, s: 0, back: 11, fov: 66, snap: true }, look = new THREE.Vector3(), eye = new THREE.Vector3(), upv = new THREE.Vector3();
+const cam = { x: 0, s: 0, back: 11, fov: 66, lean: 0, snap: true }, look = new THREE.Vector3(), eye = new THREE.Vector3(), upv = new THREE.Vector3();
 function raceCamera(dt) {
   const p = race.player, tall = innerWidth < innerHeight, k = cam.snap ? 1 : 1 - Math.exp(-dt * 7), k5 = cam.snap ? 1 : 1 - Math.exp(-dt * 5), bo = p.boost > 0 && !calm, intro = state === 'count' ? Math.max(0, 1 - T / 1.6) ** 2 : 0, cave = state === 'cave' ? sm(T, .2, 3) : 0;
-  cam.x += (p.x - cam.x) * k; cam.back += ((tall ? 15.5 : 11) + (bo ? 2.2 : 0) + intro * 26 + cave * 5 - cam.back) * k5; cam.fov += ((tall ? 74 : 64) + (bo ? 13 : 0) - cave * 10 - cam.fov) * k5;
-  cam.s = cam.snap ? p.s : cam.s + (p.s - cam.s) * (1 - Math.exp(-dt * 16)); cam.snap = false; const h = (tall ? 7.4 : 6) - cave * 2.2;
+  cam.x += (p.x - cam.x) * k; cam.back += ((tall ? 10.4 : 11) + (bo ? 2.2 : 0) + intro * 26 + cave * 5 - cam.back) * k5; cam.fov += ((tall ? 84 : 64) + (bo ? (tall ? 18 : 13) : 0) - cave * 10 - cam.fov) * k5;
+  cam.s = cam.snap ? p.s : cam.s + (p.s - cam.s) * (1 - Math.exp(-dt * 16)); cam.snap = false; const h = (tall ? 4.9 : 6) - cave * 2.2;
   world.place(cam.s - cam.back, cam.x * .62, h, eye, F); world.normal(cam.x * .35, upv, F); world.place(cam.s + 13, cam.x * .72, tall ? 2.4 : 2.6, look); if (cave) look.lerp(world.exit.position, cave);
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.9); const a = shake * shake * .75; eye.x += Math.sin(clock * 71) * a; eye.y += Math.sin(clock * 93) * a; }
+  if (coarse && !calm && state === 'race') { // 手機：車身般的細微震動，轉彎時微微傾斜
+    const go = Math.min(1.5, p.v / RULES.baseSpeed), a = (bo ? .055 : .02) * go; eye.addScaledVector(upv, Math.sin(clock * 47) * a + Math.sin(clock * 31.7) * a * .6).addScaledVector(F.r, Math.sin(clock * 39.1) * a * .6); cam.lean += (p.vx * .024 - cam.lean) * Math.min(1, dt * 6); upv.addScaledVector(F.r, cam.lean);
+  }
   camera.up.lerp(upv, .2).normalize(); camera.position.copy(eye); camera.lookAt(look); if (Math.abs(camera.fov - cam.fov) > .01) { camera.fov = cam.fov; camera.updateProjectionMatrix(); }
   return cam.s - cam.back;
 }
@@ -197,6 +200,7 @@ function tick(dt) {
   flushShadows(); swimmers.flush();
   if (Math.random() < dt * 22 * power) { world.place(camS + 45 + Math.random() * 60, (Math.random() - .5) * 7, Math.random() * 8, A); D.set(Math.random() - .5, Math.random() - .5, Math.random() - .5); CC.set('#8a6a58').multiplyScalar(.5 + Math.random() * .7); fx.spawn(A, D, CC, .08 + Math.random() * .13, 4); } // 光束裡的懸浮微粒
   fx.update(dt, race && race.player.boost > 0 && state === 'race' && !calm);
+  if (coarse) { const run = state === 'race' || state === 'cave', v = run ? race.player.v : 0; world.setRush(power, v); fx.rushUpdate(dt, state === 'race' ? v : 0, v && race.player.boost > 0, innerWidth < innerHeight ? 1 : .6); world.frame(cam.s, F); fx.rushU.dir.value.copy(F.t).transformDirection(camera.matrixWorldInverse); }
   world.update(clock, camS, 215); world.fogAt(camS + 30, scene.fog.color); scene.fog.color.multiplyScalar(power); scene.background.copy(scene.fog.color); lights(camS, state === 'menu' ? menuS : cam.s, state === 'menu'); fx.mat.uniforms.h.value = innerHeight * ratio;
 }
 const CC = new THREE.Color(), MUTE = { pop() { }, win() { }, bump() { }, lose() { }, text() { }, splash() { }, flush() { } };

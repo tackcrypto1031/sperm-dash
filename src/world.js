@@ -5,15 +5,15 @@ import { zoneIndex } from './tracks.js';
 
 export const R = 9;               // 管道半徑
 export const LANE = .62;          // 一條車道對應的管壁角度（弧度）
-export const LAMP = 32, EXIT = 172;   // 隧道燈間距；洞口到出口光點的距離
+export const LAMP = 32, EXIT = 172, GUIDE = 7;   // 隧道燈間距；洞口到出口光點的距離
 const DS = 2, LEN = RULES.length, BEFORE = 80, AFTER = 230;
 const N = (LEN + BEFORE + AFTER) / DS + 2;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export class World {
   constructor(track, assets, seed = 1) {
-    this.track = track; this.rand = rng(seed ^ 0x5bd1e995); this.group = new THREE.Group(); this.disposables = []; this.uTime = { value: 0 };
-    this.buildLine(); this.buildColors(); this.buildWall(assets); this.buildDecor(); this.buildLamps(); this.buildCave(assets);
+    this.track = track; this.rand = rng(seed ^ 0x5bd1e995); this.group = new THREE.Group(); this.disposables = []; this.uTime = { value: 0 }; this.uRush = { value: 0 }; this.rush = !!assets.rush;
+    this.buildLine(); this.buildColors(); this.buildWall(assets); this.buildDecor(); this.buildLamps(); if (this.rush) this.buildGuides(); this.buildCave(assets);
   }
   buildLine() {
     // 彎道每場重新抽，地圖不會洩漏這是哪條路
@@ -67,17 +67,21 @@ export class World {
   buildWall({ tissueC, tissueN }) {
     const mat = new THREE.MeshStandardMaterial({ vertexColors: true, map: tissueC, normalMap: tissueN, normalScale: new THREE.Vector2(.36, .36), roughness: .34, metalness: 0, side: THREE.DoubleSide, dithering: true });
     mat.onBeforeCompile = (sh) => {      // 內壁蠕動
-      sh.uniforms.uTime = this.uTime;
+      sh.uniforms.uTime = this.uTime; sh.uniforms.uRush = this.uRush;
       sh.vertexShader = 'uniform float uTime; attribute vec3 aWall; varying vec2 vWall;\n' + sh.vertexShader.replace('#include <begin_vertex>',
         `#include <begin_vertex>\n transformed += normal * aWall.y * (0.5 + 0.5 * sin(aWall.x * 0.085 - uTime * 2.6)) * 0.75;\n vWall = aWall.zx;`);
       // 車道虛線 + 邊緣透紅，讓內壁有肉感
       sh.fragmentShader = 'varying vec2 vWall;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float la = abs(min(vWall.x, 6.28319 - vWall.x) - ${(LANE / 2).toFixed(3)});
         float dash = (1.0 - smoothstep(0.012, 0.024, la)) * smoothstep(0.50, 0.54, fract(vWall.y / 11.0)) * step(0.0, vWall.y) * step(vWall.y, ${LEN - 70}.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.95, 0.9), dash * 0.5);`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.95, 0.9), dash * ${this.rush ? '0.72' : '0.5'});`)
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularColor *= vec3(1.0, 0.60, 0.50); material.specularColorBlended *= vec3(1.0, 0.60, 0.50);')
         .replace('#include <opaque_fragment>', `float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.5);
         outgoingLight += diffuseColor.rgb * vec3(0.10, 0.02, 0.03) * rim;\n#include <opaque_fragment>`);
+      // 手機的速度感：牆面沿前進方向做動態模糊（拉長貼圖取樣範圍，不多花取樣次數；障礙物不受影響）
+      if (this.rush) sh.fragmentShader = `uniform float uRush;
+        vec4 rushTex(sampler2D t, vec2 uv) { vec2 a = dFdx(uv), b = dFdy(uv); return textureGrad(t, uv, vec2(max(abs(a.x), abs(b.x)), 0.0), vec2(0.0, max(abs(a.y), abs(b.y)) + uRush)); }\n` + sh.fragmentShader
+        .replace('#include <map_fragment>', 'diffuseColor *= rushTex(map, vMapUv);').replace('#include <normal_fragment_maps>', 'vec3 mapN = rushTex(normalMap, vNormalMapUv).xyz * 2.0 - 1.0; mapN.xy *= normalScale; normal = normalize(tbn * mapN);');
     };
     this.disposables.push(mat); this.chunks = [];
     const SEG = 56, step = 1.6, per = 40, f = mkF(), c = new THREE.Color(), dark = new THREE.Color();
@@ -143,6 +147,16 @@ export class World {
     this.glowMat = new THREE.PointsMaterial({ map: GLOW, color: '#ff9d3f', size: 15, fog: false, transparent: true, opacity: .6, blending: THREE.AdditiveBlending, depthWrite: false }); const glow = new THREE.Points(g, this.glowMat); glow.frustumCulled = false;
     this.group.add(im, glow); this.disposables.push(geo, this.lampMat, g, this.glowMat, im);
   }
+  /** 手機用：兩側牆腳的導引燈，一顆顆往後飛，是最直接的速度線索。都在障礙物範圍外 */
+  buildGuides() {
+    const f = mkF(), m4 = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), S = []; for (let s = 6; s < LEN - 90; s += GUIDE) S.push(s);
+    const geo = new THREE.CapsuleGeometry(.10, 1.5, 2, 6), n = S.length * 2, gp = new Float32Array(n * 3), im = new THREE.InstancedMesh(geo, this.guideMat = new THREE.MeshBasicMaterial({ color: '#ffb45e' }), n);
+    S.forEach((s, i) => { this.frame(s, f); q.setFromUnitVectors(Y, f.t); for (const k of [0, 1]) { const an = k ? 1.08 : -1.08, j = i * 2 + k; p.copy(f.p).addScaledVector(f.r, Math.sin(an) * (R - .75)).addScaledVector(f.u, -Math.cos(an) * (R - .75)); im.setMatrixAt(j, m4.compose(p, q, ONE)); p.toArray(gp, j * 3); } });
+    im.frustumCulled = false; const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(gp, 3)); this.guideGlow = new THREE.PointsMaterial({ map: GLOW, color: '#ff9a3c', size: 3.4, transparent: true, opacity: .5, blending: THREE.AdditiveBlending, depthWrite: false });
+    const glow = new THREE.Points(g, this.guideGlow); glow.frustumCulled = false; this.group.add(im, glow); this.disposables.push(geo, this.guideMat, g, this.guideGlow, im);
+  }
+  /** 燈光亮度與車速，每格更新 */
+  setRush(power, v) { this.uRush.value = v * .0016; if (this.guideMat) { this.guideMat.color.set('#ffb45e').multiplyScalar(1.7 * power); this.guideGlow.opacity = .5 * power; } }
   buildCave({ parts }) { // 山洞：洞口一圈岩石 + 洞內鐘乳石 + 遠處出口的光
     const r = rng(5), src = parts.rock.children.find(c => c.isMesh) ?? parts.rock, f = mkF(), m4 = (src.updateMatrix(), new THREE.Matrix4()), p = new THREE.Vector3(), n = new THREE.Vector3(), q = new THREE.Quaternion(), q2 = new THREE.Quaternion(), sc = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), MOUTH = 58, IN = 150, im = new THREE.InstancedMesh(src.geometry, src.material, MOUTH + IN);
     for (let i = 0; i < MOUTH + IN; i++) {
