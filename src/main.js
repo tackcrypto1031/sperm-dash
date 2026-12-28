@@ -141,7 +141,7 @@ function raceCamera(dt) {
   const p = race.player, ps = p.s * PACE, tall = innerWidth < innerHeight, k = cam.snap ? 1 : 1 - Math.exp(-dt * 7), k5 = cam.snap ? 1 : 1 - Math.exp(-dt * 5), bo = p.boost > 0 && !calm, intro = state === 'count' ? Math.max(0, 1 - T / 1.6) ** 2 : 0, cave = state === 'cave' ? sm(T, .2, 3) : 0;
   cam.x += (p.x - cam.x) * k; cam.back += ((tall ? 10.4 : 11) + (bo ? 2.2 : 0) + intro * 26 + cave * 5 - cam.back) * k5; cam.fov += ((tall ? 84 : 64) + (bo ? (tall ? 18 : 13) : 0) - cave * 10 - cam.fov) * k5;
   cam.s = cam.snap ? ps : cam.s + (ps - cam.s) * (1 - Math.exp(-dt * 16 * PACE)); cam.snap = false; const h = (tall ? 4.9 : 6) - cave * 2.2;
-  world.place(cam.s - cam.back, cam.x * .62, h, eye, F); world.normal(cam.x * .35, upv, F); world.place(cam.s + 13, cam.x * .72, tall ? 2.4 : 2.6, look); if (cave) look.lerp(world.exit.position, cave);
+  world.place(cam.s - cam.back, cam.x * .62, h, eye, F); world.normal(cam.x * .35, upv, F); world.place(cam.s + 13, cam.x * .72, tall ? 2.4 : coarse ? .1 : 2.6, look); if (cave) look.lerp(world.exit.position, cave);
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.9); const a = shake * shake * .75; eye.x += Math.sin(clock * 71) * a; eye.y += Math.sin(clock * 93) * a; }
   if (coarse && !calm && state === 'race') { // 手機：車身般的細微震動，轉彎時微微傾斜
     const go = Math.min(1.5, p.v / RULES.baseSpeed), a = (bo ? .055 : .02) * go; eye.addScaledVector(upv, Math.sin(clock * 47) * a + Math.sin(clock * 31.7) * a * .6).addScaledVector(F.r, Math.sin(clock * 39.1) * a * .6); cam.lean += (p.vx * .024 - cam.lean) * Math.min(1, dt * 6); upv.addScaledVector(F.r, cam.lean);
