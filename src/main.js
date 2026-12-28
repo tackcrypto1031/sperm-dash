@@ -4,7 +4,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { Race, RULES, STEP, obstacleX, draw } from './sim.js';
 import { TRACKS } from './tracks.js';
-import { World, mkF, EXIT, LAMP } from './world.js';
+import { World, mkF, EXIT, LAMP, LEN, PACE } from './world.js';
 import { Swimmers, MILK } from './swimmers.js';
 import { Stage } from './stage.js';
 import { Effects } from './effects.js';
@@ -15,13 +15,13 @@ import { CARD, showCard, setupShare } from './card.js';
 import './style.css';
 
 const COLORS = [['#1f7bff', '海水藍'], ['#00c2d1', '薄荷青'], ['#22c55e', '草地綠'], ['#ffd400', '檸檬黃'], ['#ff8a00', '橘子橙'], ['#ff1f3d', '番茄紅'], ['#9b4dff', '葡萄紫'], ['#23233b', '暗夜黑']];
-const q = new URLSearchParams(location.search), sm = THREE.MathUtils.smoothstep, LEN = RULES.length;
+const q = new URLSearchParams(location.search), sm = THREE.MathUtils.smoothstep; // 規則裡的 s × PACE = 畫面裡的距離（見 world.js）
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches, coarse = matchMedia('(pointer:coarse)').matches;
 const store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 無痕模式 */ } } };
 
 const renderer = new THREE.WebGLRenderer({ canvas: $('#c'), antialias: !coarse || devicePixelRatio < 2, powerPreference: 'high-performance' });
 let ratio = Math.min(devicePixelRatio, coarse ? 1.5 : 1.75); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.15; renderer.shadowMap.enabled = !coarse; renderer.shadowMap.type = THREE.PCFShadowMap;
-const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#100408', 20, 190); scene.background = new THREE.Color('#100408');
+const scene = new THREE.Scene(); scene.fog = new THREE.Fog('#100408', PACE > 1 ? 34 : 20, PACE > 1 ? 215 : 190); scene.background = new THREE.Color('#100408');
 const camera = new THREE.PerspectiveCamera(66, 1, .3, 300); scene.add(camera);
 { const pm = new THREE.PMREMGenerator(renderer); scene.environment = pm.fromScene(new RoomEnvironment(), .04).texture; pm.dispose(); }
 // ---------- 燈光：微弱環境光 + 頭燈 + 隧道燈（只點亮最近的三盞） ----------
@@ -74,7 +74,7 @@ function go(s) {
 const at = (k, t, f) => { if (T >= t && !once[k]) { once[k] = 1; f(); } };
 function togglePause() { if (state === 'race') { go('paused'); audio.stopMusic(); } else if (state === 'paused') { go('race'); audio.startMusic(); audio.rate = musicRate(); } }
 document.addEventListener('visibilitychange', () => { if (document.hidden && state === 'race') togglePause(); });
-const musicRate = () => race && race.player.s > LEN * .8 ? 1.16 : 1;
+const musicRate = () => race && race.player.s > RULES.length * .8 ? 1.16 : 1;
 
 // ---------- 比賽 ----------
 function startRace() {
@@ -86,7 +86,7 @@ function startRace() {
 function events() {
   for (const e of race.drain()) {
     const me = e.id === 0;
-    if (e.type === 'crash') { const o = e.obstacle; world.place(o.s, obstacleX(o, race.time), 2, A); if (Math.abs(o.s - race.player.s) < 90) fx.burst(A, SPLAT[o.type] ?? ['#fff'], me ? 34 : 10, me ? 15 : 9, .6); if (me) { audio.crash(); hud.crash(o.type); shake = calm ? 0 : 1; hitStop = .05; navigator.vibrate?.([60, 40, 90]); } }
+    if (e.type === 'crash') { const o = e.obstacle; world.place(o.s * PACE, obstacleX(o, race.time), 2, A); if (Math.abs(o.s - race.player.s) < 90) fx.burst(A, SPLAT[o.type] ?? ['#fff'], me ? 34 : 10, me ? 15 : 9, .6); if (me) { audio.crash(); hud.crash(o.type); shake = calm ? 0 : 1; hitStop = .05; navigator.vibrate?.([60, 40, 90]); } }
     else if (e.type === 'boost') { if (me) { audio.boost(); navigator.vibrate?.(30); } } else if (e.type === 'ready' && me) { audio.ready(); navigator.vibrate?.(15); }
     else if (e.type === 'finish' && me) { audio.stopMusic(); $('#toast').className = ''; go('cave'); }
   }
@@ -96,7 +96,7 @@ const SPLAT = { meat: ['#6e1f18', '#d9b79c'], bokchoy: ['#1f5a22', '#dfe9c8'], c
 // ---------- 結尾：山洞 → 全黑 → 遠處光點 → 全白 → 卵子或馬桶 ----------
 const BLACK = 1.5, DOT = 2.3, WHITE = 6.1;
 function runCave(dt) {
-  const p = race.player; p.boost = 0; p.stun = 0; p.v = 30; p.vx = 0; p.x *= 1 - Math.min(1, dt * 1.6); p.s = LEN + EXIT * Math.min(.965, T / WHITE);
+  const p = race.player; p.boost = 0; p.stun = 0; p.v = 30; p.vx = 0; p.x *= 1 - Math.min(1, dt * 1.6); const u = Math.min(.965, T / WHITE); p.s = (LEN + EXIT * (u + (PACE - 1) * u * (1 - u) ** 2)) / PACE;
   power = 1 - sm(T, .15, BLACK); const o = sm(T, DOT, DOT + .9), g = sm(T, DOT, WHITE); world.setExit(o, .28 + 9 * g ** 2.4); back.position.copy(world.exit.position); back.intensity = 900 * g ** 1.6; white(sm(T, WHITE - 1.15, WHITE - .1));
   at('h1', .9, () => audio.heart()); at('h2', 1.9, () => audio.heart()); at('rise', DOT, () => audio.rise(WHITE - DOT)); at('h3', 2.9, () => audio.heart());
   if (T >= WHITE) { back.intensity = 0; go('stage'); swimmers.pos.fill(0); stage.start({ kind: pickd.ending, win: race.winner === p, color, winnerColor: MILK }); }
@@ -118,11 +118,12 @@ function clearObstacles() { for (const [, m] of live) { m.removeFromParent(); (p
 function makeObstacle(type) { const g = new THREE.Group(); for (const [n, p] of Object.entries(assets.parts)) if (n === 'ob_' + type || n.startsWith('ob_' + type + '__')) g.add(p.clone()); g.userData = { type, grow: 1 }; g.matrixAutoUpdate = false; return g; }
 function drawObstacles(t, camS) {
   for (const o of race.obstacles) {
-    const vis = o.s > camS - 4 && o.s < camS + 185; let m = live.get(o.id);
+    const os = o.s * PACE, vis = os > camS - 4 && os < camS + (PACE > 1 ? 208 : 185); let m = live.get(o.id);
     if (!vis) { if (m) { m.removeFromParent(); pool[o.type].push(m); live.delete(o.id); } continue; }
     if (!m) { pool[o.type] ??= []; m = pool[o.type].pop() ?? makeObstacle(o.type); m.userData.grow = 1; scene.add(m); live.set(o.id, m); }
-    const x = obstacleX(o, t); shadow(o.s, x, 3.1 * m.userData.grow, 2.3); world.place(o.s, x, -.12, A, F); world.normal(x, B, F);
-    const down = o.down > 0, g = m.userData.grow += ((down ? 0 : 1) - m.userData.grow) * (down ? .5 : .16), roll = o.sway ? Math.cos(t * o.rate + o.phase) * -.16 : 0, bob = 1 + Math.sin(t * 2.2 + o.spin) * .02, z = Math.max(.001, g) * 1.12;
+    const far = 1 + (PACE - 1) * .7 * sm(os - race.player.s * PACE, 12, 46); // 距離拉長後遠處會變小，補回來才一樣早看得清；靠近時回到真正大小
+    const x = obstacleX(o, t); shadow(os, x, 3.1 * m.userData.grow * far, 2.3); world.place(os, x, -.12, A, F); world.normal(x, B, F);
+    const down = o.down > 0, g = m.userData.grow += ((down ? 0 : 1) - m.userData.grow) * (down ? .5 : .16), roll = o.sway ? Math.cos(t * o.rate + o.phase) * -.16 : 0, bob = 1 + Math.sin(t * 2.2 + o.spin) * .02, z = Math.max(.001, g) * 1.12 * far;
     C.crossVectors(F.t, B); Q.makeBasis(C, B, D.copy(F.t).negate()); E.makeRotationZ(roll); E2.makeRotationY(Math.sin(o.spin) * .45 + (o.type === 'boba' ? -x * 1.6 : 0)); m.matrix.copy(Q).multiply(E).multiply(E2).scale(S.set(z * (2 - bob), z * bob, z)).setPosition(A); m.matrixWorldNeedsUpdate = true;
   }
 }
@@ -137,9 +138,9 @@ function flushShadows() { shadows.count = shN; shadows.instanceMatrix.needsUpdat
 // ---------- 鏡頭 ----------
 const cam = { x: 0, s: 0, back: 11, fov: 66, lean: 0, snap: true }, look = new THREE.Vector3(), eye = new THREE.Vector3(), upv = new THREE.Vector3();
 function raceCamera(dt) {
-  const p = race.player, tall = innerWidth < innerHeight, k = cam.snap ? 1 : 1 - Math.exp(-dt * 7), k5 = cam.snap ? 1 : 1 - Math.exp(-dt * 5), bo = p.boost > 0 && !calm, intro = state === 'count' ? Math.max(0, 1 - T / 1.6) ** 2 : 0, cave = state === 'cave' ? sm(T, .2, 3) : 0;
+  const p = race.player, ps = p.s * PACE, tall = innerWidth < innerHeight, k = cam.snap ? 1 : 1 - Math.exp(-dt * 7), k5 = cam.snap ? 1 : 1 - Math.exp(-dt * 5), bo = p.boost > 0 && !calm, intro = state === 'count' ? Math.max(0, 1 - T / 1.6) ** 2 : 0, cave = state === 'cave' ? sm(T, .2, 3) : 0;
   cam.x += (p.x - cam.x) * k; cam.back += ((tall ? 10.4 : 11) + (bo ? 2.2 : 0) + intro * 26 + cave * 5 - cam.back) * k5; cam.fov += ((tall ? 84 : 64) + (bo ? (tall ? 18 : 13) : 0) - cave * 10 - cam.fov) * k5;
-  cam.s = cam.snap ? p.s : cam.s + (p.s - cam.s) * (1 - Math.exp(-dt * 16)); cam.snap = false; const h = (tall ? 4.9 : 6) - cave * 2.2;
+  cam.s = cam.snap ? ps : cam.s + (ps - cam.s) * (1 - Math.exp(-dt * 16 * PACE)); cam.snap = false; const h = (tall ? 4.9 : 6) - cave * 2.2;
   world.place(cam.s - cam.back, cam.x * .62, h, eye, F); world.normal(cam.x * .35, upv, F); world.place(cam.s + 13, cam.x * .72, tall ? 2.4 : 2.6, look); if (cave) look.lerp(world.exit.position, cave);
   if (shake > 0) { shake = Math.max(0, shake - dt * 1.9); const a = shake * shake * .75; eye.x += Math.sin(clock * 71) * a; eye.y += Math.sin(clock * 93) * a; }
   if (coarse && !calm && state === 'race') { // 手機：車身般的細微震動，轉彎時微微傾斜
@@ -190,10 +191,10 @@ function tick(dt) {
     if (state === 'cave') { runCave(dt); if (state !== 'cave') return; }
     camS = raceCamera(dt); const since = state === 'cave' ? T : 0;
     race.racers.forEach((r, i) => {
-      let v = state === 'count' ? { ...r, v: 8, vx: 0, stun: 0, boost: 0 } : r; const st = swimmers.state[i];
-      if (i) { const s = r.done ? LEN + (race.time + since - r.done) * 30 : r.s; if (r.done) v = { ...r, s: Math.min(s, LEN + 90), v: 30 }; st.scale = sm(s, camS + 6, camS + 9) * (1 - sm(s, LEN + 40, LEN + 80)) * (state === 'cave' ? 1 - sm(T, .5, BLACK) : 1); }
+      const v = { ...r, s: r.s * PACE }; if (state === 'count') { v.v = 8; v.vx = v.stun = v.boost = 0; } const st = swimmers.state[i];
+      if (i) { const s = r.done ? LEN + (race.time + since - r.done) * 30 * PACE : v.s; if (r.done) { v.s = Math.min(s, LEN + 90); v.v = 30; } st.scale = sm(s, camS + 6, camS + 9) * (1 - sm(s, LEN + 40, LEN + 80)) * (state === 'cave' ? 1 - sm(T, .5, BLACK) : 1); }
       swimmers.pose(i, world, v, dt, clock); shadow(v.s, r.x, 1.5 * st.scale, 2); swimmers.setGlow(i, power * (r.boost > 0 ? .5 : i === 0 && r.charge >= RULES.chargeTime ? .2 + .2 * Math.sin(clock * 14) : i === 0 ? .07 : 0));
-      if (r.boost > 0 && Math.abs(r.s - race.player.s) < 80 && state === 'race' && Math.random() < dt * 45) { world.place(r.s - 2 - Math.random() * 7, st.nodes[12], 1.2, A); D.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(5); CC.set(i ? MILK : color); fx.spawn(A, D, CC, .3, .45); }
+      if (r.boost > 0 && Math.abs(r.s - race.player.s) < 80 && state === 'race' && Math.random() < dt * 45) { world.place(v.s - 2 - Math.random() * 7, st.nodes[12], 1.2, A); D.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).multiplyScalar(5); CC.set(i ? MILK : color); fx.spawn(A, D, CC, .3, .45); }
     });
     drawObstacles(race.time, camS);
   }
@@ -207,4 +208,4 @@ const CC = new THREE.Color(), MUTE = { pop() { }, win() { }, bump() { }, lose() 
 function resize() { const w = innerWidth, h = innerHeight; renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix(); }
 addEventListener('resize', resize);
 load().catch(e => { console.error(e); $('#loading p').textContent = '載入失敗，請重新整理'; });
-window.__game = { get state() { return state; }, get race() { return race; }, get ratio() { return ratio; }, get pick() { return pickd; }, portrait, renderer, scene, camera, go, startRace, tick, render, RULES, get world() { return world; } };
+window.__game = { get state() { return state; }, get race() { return race; }, get ratio() { return ratio; }, get pick() { return pickd; }, portrait, renderer, scene, camera, go, startRace, tick, render, RULES, PACE, get world() { return world; } };

@@ -1,5 +1,6 @@
 // 粒子：漂浮物、撞擊碎屑、消滅爆裂、加速線
 import * as THREE from 'three';
+import { PACE } from './world.js';
 const dot = () => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 4, 32, 32, 31); g.addColorStop(0, '#fff'); g.addColorStop(.55, '#fff'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); };
 export class Effects {
   constructor(max = 700, rush = false) {
@@ -27,7 +28,7 @@ export class Effects {
     this.streaks.frustumCulled = false; this.streaks.renderOrder = 9;
   }
   /** v：玩家目前速度；k：這個畫面需要多少速度感（直式最多） */
-  rushUpdate(dt, v, boost, k) { const U = this.rushU, m = Math.min(1, dt * 7), go = Math.min(1, v / 30); U.b.value += ((boost ? 1 : 0) - U.b.value) * m; U.o.value += ((boost ? 1 : .8 * k) * go - U.o.value) * m; U.t.value += dt * v * 1.5 / 47; this.streaks.visible = U.o.value > .02; }
+  rushUpdate(dt, v, boost, k) { const U = this.rushU, m = Math.min(1, dt * 7), go = Math.min(1, v / 30); U.b.value += ((boost ? 1 : 0) - U.b.value) * m; U.o.value += ((boost ? 1 : .8 * k) * go - U.o.value) * m; U.t.value += dt * v * PACE * 1.5 / 47; this.streaks.visible = U.o.value > .02; }
   spawn(pos, vel, color, size, dur) { const i = this.i = (this.i + 1) % this.max; pos.toArray(this.p, i * 3); vel.toArray(this.v, i * 3); color.toArray(this.c, i * 3); this.size[i] = size; this.life[i] = this.dur[i] = dur; }
   burst(pos, colors, n, speed = 9, size = .5, drift = null, dur = .9) {
     for (let k = 0; k < n; k++) { D.set(Math.random() - .5, Math.random() - .5, Math.random() - .5).normalize().multiplyScalar(speed * (.35 + Math.random())); if (drift) D.add(drift); CC.set(colors[k % colors.length]); this.spawn(pos, D, CC, size * (.4 + Math.random()), dur * (.6 + Math.random() * .7)); }

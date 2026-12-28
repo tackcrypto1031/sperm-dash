@@ -6,7 +6,10 @@ import { zoneIndex } from './tracks.js';
 export const R = 9;               // 管道半徑
 export const LANE = .62;          // 一條車道對應的管壁角度（弧度）
 export const LAMP = 32, EXIT = 172, GUIDE = 7;   // 隧道燈間距；洞口到出口光點的距離
-const DS = 2, LEN = RULES.length, BEFORE = 80, AFTER = 230;
+// 手機螢幕小、視野窄，同樣車速看起來比較慢。規則（秒數、名次、反應時間）完全不變，只把前後方向的距離放大，
+// 讓地板和牆壁真的飛得更快。規則裡的距離 × PACE = 畫面裡的距離。
+export const PACE = +new URLSearchParams(location.search).get('pace') || (matchMedia('(pointer:coarse)').matches ? 1.6 : 1), LEN = Math.round(RULES.length * PACE);
+const DS = 2, BEFORE = 80, AFTER = 230;
 const N = (LEN + BEFORE + AFTER) / DS + 2;
 const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -21,9 +24,9 @@ export class World {
     this.P = new Float32Array(N * 3); this.Rt = new Float32Array(N * 3); this.Up = new Float32Array(N * 3); this.Tn = new Float32Array(N * 3);
     const p = new THREE.Vector3(), t = new THREE.Vector3(), r = new THREE.Vector3(), u = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i < N; i++) {
-      const s = i * DS - BEFORE, k = smooth(0, 160, s) * (1 - smooth(LEN - 130, LEN - 40, s));  // 起點終點拉直
-      const yaw = k * sg * (ya * Math.sin(s / yw * 6.283 + h1) + yb * Math.sin(s / yv * 6.283 + h2));
-      const pit = k * (p0 + pa * Math.sin(s / pw * 6.283 + h3) + pb * Math.sin(s / pv * 6.283 + h4));
+      const s = i * DS - BEFORE, t0 = s / PACE, k = smooth(0, 160, s) * (1 - smooth(LEN - 130, LEN - 40, s));  // 起點終點拉直
+      const yaw = k * sg * (ya * Math.sin(t0 / yw * 6.283 + h1) + yb * Math.sin(t0 / yv * 6.283 + h2));
+      const pit = k * (p0 + pa * Math.sin(t0 / pw * 6.283 + h3) + pb * Math.sin(t0 / pv * 6.283 + h4));
       t.set(-Math.sin(yaw) * Math.cos(pit), Math.sin(pit), -Math.cos(yaw) * Math.cos(pit));
       r.crossVectors(t, Y).normalize(); u.crossVectors(r, t);
       p.toArray(this.P, i * 3); r.toArray(this.Rt, i * 3); u.toArray(this.Up, i * 3); t.toArray(this.Tn, i * 3);
@@ -69,12 +72,14 @@ export class World {
     mat.onBeforeCompile = (sh) => {      // 內壁蠕動
       sh.uniforms.uTime = this.uTime; sh.uniforms.uRush = this.uRush;
       sh.vertexShader = 'uniform float uTime; attribute vec3 aWall; varying vec2 vWall;\n' + sh.vertexShader.replace('#include <begin_vertex>',
-        `#include <begin_vertex>\n transformed += normal * aWall.y * (0.5 + 0.5 * sin(aWall.x * 0.085 - uTime * 2.6)) * 0.75;\n vWall = aWall.zx;`);
+        `#include <begin_vertex>\n transformed += normal * aWall.y * (0.5 + 0.5 * sin(aWall.x * 0.085 ${this.rush ? '+ uTime * 1.5' : '- uTime * 2.6'})) * 0.75;\n vWall = aWall.zx;`);
       // 車道虛線 + 邊緣透紅，讓內壁有肉感
       sh.fragmentShader = 'varying vec2 vWall;\n' + sh.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
         float la = abs(min(vWall.x, 6.28319 - vWall.x) - ${(LANE / 2).toFixed(3)});
         float dash = (1.0 - smoothstep(0.012, 0.024, la)) * smoothstep(0.50, 0.54, fract(vWall.y / 11.0)) * step(0.0, vWall.y) * step(vWall.y, ${LEN - 70}.0);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.95, 0.9), dash * ${this.rush ? '0.72' : '0.5'});`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(1.0, 0.95, 0.9), dash * ${this.rush ? '0.9' : '0.5'});
+        ${this.rush ? `float ry = vWall.y / 5.5 + sin(vWall.x * 3.0) * 0.07, rib = smoothstep(0.45, 1.0, 0.5 + 0.5 * cos(ry * 6.28319)) * (1.0 - smoothstep(0.15, 0.5, fwidth(ry))) * step(vWall.y, ${LEN - 70}.0);
+        diffuseColor.rgb *= 1.0 + (1.0 - dash) * (0.10 - 0.46 * rib);   // 手機：一圈圈肌肉紋，讓地板和牆壁往後飛得更明顯` : ''}`)
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n material.specularColor *= vec3(1.0, 0.60, 0.50); material.specularColorBlended *= vec3(1.0, 0.60, 0.50);')
         .replace('#include <opaque_fragment>', `float rim = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 2.5);
         outgoingLight += diffuseColor.rgb * vec3(0.10, 0.02, 0.03) * rim;\n#include <opaque_fragment>`);
@@ -172,7 +177,7 @@ export class World {
   /** 俯視的彎道線，給小地圖用；左右誇張一點才看得出彎 */
   outline(n = 120) {
     const o = [], yaw = s => { const k = Math.round((s + BEFORE) / DS) * 3; return Math.atan2(-this.Tn[k], -this.Tn[k + 2]); }; let x = 0, z = 0;
-    for (let i = 0; i <= n; i++) { o.push([x, z]); const s = i / n * LEN; let y = 0; for (let j = -4; j <= 4; j++) y += yaw(Math.min(LEN, Math.max(0, s + j * 14))) / 9; y = Math.max(-1.45, Math.min(1.45, y * 1.75)); x -= Math.sin(y); z -= Math.cos(y); }
+    for (let i = 0; i <= n; i++) { o.push([x, z]); const s = i / n * LEN; let y = 0; for (let j = -4; j <= 4; j++) y += yaw(Math.min(LEN, Math.max(0, s + j * 14 * PACE))) / 9; y = Math.max(-1.45, Math.min(1.45, y * 1.75)); x -= Math.sin(y); z -= Math.cos(y); }
     return o;
   }
   update(t, camS, view) {
