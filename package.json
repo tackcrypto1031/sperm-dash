@@ -1,0 +1,23 @@
+{
+  "name": "sperm-dash",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test": "node --test test/*.test.mjs",
+    "balance": "node test/balance.mjs",
+    "assets": ".venv-blender/bin/python tools/build_models.py && .venv-blender/bin/python tools/build_textures.py && sh tools/pack_assets.sh",
+    "fonts": "sh tools/build_font.sh"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
+    "playwright": "^1.66.1",
+    "vite": "^8.4.6"
+  }
+}

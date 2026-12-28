@@ -1,0 +1,9 @@
+node_modules/
+dist/
+.venv-blender/
+.cache/
+tools/models_raw.glb
+tools/*.blend1
+.DS_Store
+tools/models.blend
+__pycache__/

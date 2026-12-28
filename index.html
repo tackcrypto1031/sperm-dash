@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#8c1f4c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="description" content="你是一隻精蟲。只有第一名活下來。左右閃避、存滿加速、衝向卵巢的 3D 競速遊戲。">
+<title>蟲蟲探險</title>
+<meta property="og:type" content="website">
+<meta property="og:title" content="蟲蟲探險">
+<meta property="og:description" content="你是一隻精蟲。12 隻裡只有第一名活下來。打開網頁就能玩，手機也可以。">
+<meta property="og:image" content="https://tackcrypto1031.github.io/sperm-dash/share.jpg">
+<meta property="og:url" content="https://tackcrypto1031.github.io/sperm-dash/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath d='M12 16c6 0 5 8 10 6s3-8 8-7' fill='none' stroke='%231f7bff' stroke-width='3.4' stroke-linecap='round'/%3E%3Cellipse cx='9' cy='16' rx='8' ry='6' fill='%231f7bff'/%3E%3C/svg%3E">
+<link rel="preload" href="./assets/font.woff2" as="font" type="font/woff2" crossorigin>
+</head>
+<body data-screen="loading" data-input="keys">
+<canvas id="c" aria-label="遊戲畫面"></canvas>
+<div id="vig"></div>
+
+<section id="loading"><div class="bar"><i></i></div><p>暖身中</p></section>
+
+<!-- 1. 選顏色 -->
+<section id="menu" class="screen">
+  <h1 class="logo"><span>蟲蟲</span><span>探險</span></h1>
+  <div class="panel color-panel">
+    <h2>選你的顏色</h2>
+    <p>其他 11 隻都是乳白色。路線隨機，只有第一名活下來。</p>
+    <div id="swatches" role="radiogroup" aria-label="精蟲顏色"></div>
+    <button class="go" id="start">出發</button>
+  </div>
+</section>
+
+<!-- 2. 比賽 -->
+<section id="hud" aria-live="off">
+  <div id="slot"><span class="orb"></span><kbd>空白鍵</kbd></div>
+  <ol id="board"></ol>
+  <div id="rank"><b>12</b><span>名</span></div>
+  <div id="map"><svg viewBox="0 0 120 200"></svg><p id="left"></p></div>
+  <div class="sys"><button id="pause" aria-label="暫停"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button><button class="mute" aria-label="聲音"></button></div>
+  <div id="toast"></div>
+  <div id="pads"><i class="pad l"><i></i></i><i class="pad r"><i></i></i></div>
+  <button id="boost" aria-label="加速"><span class="orb"></span></button>
+  <div id="tip"></div>
+</section>
+<div id="white"></div>
+<div id="big" aria-live="assertive"></div>
+<button id="skip">跳過</button>
+
+<section id="paused" class="screen"><h2>暫停</h2><button class="go" id="resume">繼續</button><button class="alt" id="restart">重新開始</button><button class="alt" id="quit">回首頁</button></section>
+
+<!-- 3. 成績 -->
+<section id="result" class="screen">
+  <div class="left"><h2 id="rTitle"></h2><p id="rSub"></p><ol id="standings"></ol></div>
+  <div class="right"><div id="rStats"></div><div id="rFacts"></div><div class="btns"><button class="go" id="again">再來一次</button><button class="alt" id="change">換顏色</button></div></div>
+</section>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
